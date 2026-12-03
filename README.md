@@ -6,11 +6,11 @@ layout, navigation, empty-image handling, and widget-level regression coverage.
 
 ## Screenshots
 
-<p align="center">
-  <img src="screenshot/Screenshot_1.png" width="30%" alt="Image Viewer gallery">
-  <img src="screenshot/Screenshot_3.png" width="30%" alt="Image Viewer full-screen image">
-  <img src="screenshot/Screenshot_6.png" width="30%" alt="Image Viewer navigation">
-</p>
+Captured from the running app on Android.
+
+| Gallery | Full-screen viewer | Swipe navigation | Wide image |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-gallery.png" width="200" alt="Gallery grid of bundled images"> | <img src="docs/screenshots/02-viewer-image-1.png" width="200" alt="Full-screen viewer on image 1 of 5 with the thumbnail strip"> | <img src="docs/screenshots/04-viewer-image-3.png" width="200" alt="Viewer after swiping to image 3 of 5"> | <img src="docs/screenshots/06-viewer-image-5.png" width="200" alt="Viewer fitting a wide image, image 5 of 5"> |
 
 ## Features
 

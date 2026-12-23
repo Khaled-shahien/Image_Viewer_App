@@ -18,26 +18,30 @@ class GalleryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Material(
-      color: colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return Semantics(
+      button: true,
+      child: Material(
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Hero(
-              tag: 'img_$index',
-              child: Image.asset(
-                path,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    _ImageMissingCard(index: index),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: borderColor),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Hero(
+                tag: 'img_$index',
+                child: Image.asset(
+                  path,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Image ${index + 1}',
+                  errorBuilder: (context, error, stackTrace) =>
+                      _ImageMissingCard(index: index),
+                ),
               ),
             ),
           ),

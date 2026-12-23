@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/dots_indicator.dart';
-import '../widgets/image_missing_full.dart';
+import '../widgets/thumbnail_strip.dart';
+import '../widgets/zoomable_image.dart';
 
 class ViewerScreen extends StatefulWidget {
   const ViewerScreen({
@@ -20,6 +21,7 @@ class ViewerScreen extends StatefulWidget {
 class _ViewerScreenState extends State<ViewerScreen> {
   late final PageController _controller;
   late int _index;
+  bool _isZoomed = false;
 
   @override
   void initState() {
@@ -36,6 +38,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   void _goTo(int targetIndex) {
     if (targetIndex < 0 || targetIndex >= widget.imagePaths.length) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpToPage(targetIndex);
+      return;
+    }
     _controller.animateToPage(
       targetIndex,
       duration: const Duration(milliseconds: 250),
@@ -46,6 +52,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isFirst = _index == 0;
+    final isLast = _index == widget.imagePaths.length - 1;
+    // On a phone held sideways the image needs all the height there is.
+    final showThumbnails = MediaQuery.sizeOf(context).height >= 480;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -54,12 +64,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
         actions: [
           IconButton(
             tooltip: 'Previous',
-            onPressed: () => _goTo(_index - 1),
+            onPressed: isFirst ? null : () => _goTo(_index - 1),
             icon: const Icon(Icons.chevron_left_rounded),
           ),
           IconButton(
             tooltip: 'Next',
-            onPressed: () => _goTo(_index + 1),
+            onPressed: isLast ? null : () => _goTo(_index + 1),
             icon: const Icon(Icons.chevron_right_rounded),
           ),
           const SizedBox(width: 4),
@@ -71,33 +81,30 @@ class _ViewerScreenState extends State<ViewerScreen> {
             Expanded(
               child: PageView.builder(
                 controller: _controller,
+                // While zoomed in, dragging moves the image, not the page.
+                physics: _isZoomed
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
                 itemCount: widget.imagePaths.length,
-                onPageChanged: (value) => setState(() => _index = value),
-                itemBuilder: (context, i) {
-                  final path = widget.imagePaths[i];
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Material(
-                        color: colorScheme.surfaceContainerHighest,
-                        child: InteractiveViewer(
-                          minScale: 1,
-                          maxScale: 4,
-                          child: Hero(
-                            tag: 'img_$i',
-                            child: Image.asset(
-                              path,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  ImageMissingFull(index: i),
-                            ),
-                          ),
-                        ),
-                      ),
+                onPageChanged: (value) => setState(() {
+                  _index = value;
+                  _isZoomed = false;
+                }),
+                itemBuilder: (context, i) => Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Material(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(22),
+                    clipBehavior: Clip.antiAlias,
+                    child: ZoomableImage(
+                      path: widget.imagePaths[i],
+                      index: i,
+                      onZoomChanged: (isZoomed) {
+                        if (i == _index) setState(() => _isZoomed = isZoomed);
+                      },
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
             ),
             Padding(
@@ -105,62 +112,30 @@ class _ViewerScreenState extends State<ViewerScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: DotsIndicator(
-                      count: widget.imagePaths.length,
-                      index: _index,
+                    child: ExcludeSemantics(
+                      child: DotsIndicator(
+                        count: widget.imagePaths.length,
+                        index: _index,
+                      ),
                     ),
                   ),
                   Text(
                     '${_index + 1} / ${widget.imagePaths.length}',
+                    semanticsLabel:
+                        'Image ${_index + 1} of ${widget.imagePaths.length}',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ],
               ),
             ),
-            SizedBox(
-              height: 92,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                scrollDirection: Axis.horizontal,
-                itemCount: widget.imagePaths.length,
-                separatorBuilder: (context, _) => const SizedBox(width: 10),
-                itemBuilder: (context, i) {
-                  final selected = i == _index;
-                  return GestureDetector(
-                    onTap: () => _goTo(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 72,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          width: selected ? 2.5 : 1,
-                          color: selected
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          widget.imagePaths[i],
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
-                                color: colorScheme.surfaceContainerHighest,
-                                child: Icon(
-                                  Icons.image_not_supported_rounded,
-                                  color: colorScheme.outline,
-                                ),
-                              ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+            if (showThumbnails) ...[
+              ThumbnailStrip(
+                imagePaths: widget.imagePaths,
+                index: _index,
+                onSelected: _goTo,
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
           ],
         ),
       ),

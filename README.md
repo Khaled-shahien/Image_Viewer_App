@@ -8,14 +8,20 @@ layout, navigation, empty-image handling, and widget-level regression coverage.
 
 Captured from the running app on Android.
 
-| Gallery | Full-screen viewer | Swipe navigation | Wide image |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/01-gallery.png" width="200" alt="Gallery grid of bundled images"> | <img src="docs/screenshots/02-viewer-image-1.png" width="200" alt="Full-screen viewer on image 1 of 5 with the thumbnail strip"> | <img src="docs/screenshots/04-viewer-image-3.png" width="200" alt="Viewer after swiping to image 3 of 5"> | <img src="docs/screenshots/06-viewer-image-5.png" width="200" alt="Viewer fitting a wide image, image 5 of 5"> |
+| Gallery | Full-screen viewer | Swipe navigation | Wide image | Zoomed in |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-gallery.png" width="200" alt="Gallery grid of bundled images"> | <img src="docs/screenshots/02-viewer-image-1.png" width="200" alt="Full-screen viewer on image 1 of 5 with the thumbnail strip"> | <img src="docs/screenshots/04-viewer-image-3.png" width="200" alt="Viewer after swiping to image 3 of 5"> | <img src="docs/screenshots/06-viewer-image-5.png" width="200" alt="Viewer fitting a wide image, image 5 of 5"> | <img src="docs/screenshots/07-zoomed.png" width="200" alt="Image 1 enlarged with a double tap"> |
 
 ## Features
 
-- Responsive gallery tiles for local image assets
+- Gallery grid with two columns on a phone and more on wider screens
 - Full-screen viewing with swipe navigation and position indicators
+- Pinch or double-tap to zoom; while zoomed in, dragging moves the image instead
+  of changing the page
+- Thumbnail strip that keeps the current image in view (hidden on phones in
+  landscape to leave room for the image)
+- Previous and next buttons that stop at the ends, and labels for screen readers
+- Animations are skipped when the device asks for reduced motion
 - Graceful fallback UI when an image cannot be loaded
 - Shared theme and image-path constants
 
@@ -38,6 +44,9 @@ lib/
 └── main.dart
 ```
 
+The image list lives in `core/constants/image_paths.dart`. `ViewerScreen` owns the
+page and tells the page view to hold still while `ZoomableImage` is zoomed in.
+
 ## Getting started
 
 ```bash
@@ -57,7 +66,8 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-The suite contains two widget tests. GitHub Actions runs formatting, analysis,
+The suite contains seven widget tests: opening the viewer, navigation limits,
+zooming, the thumbnail strip, wide screens and landscape. GitHub Actions runs formatting, analysis,
 tests, and a debug Android build on pull requests to `main`.
 
 ## Project status

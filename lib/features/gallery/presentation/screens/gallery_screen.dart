@@ -37,8 +37,9 @@ class GalleryScreen extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: GridView.builder(
             itemCount: galleryImagePaths.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              // Two columns on a phone, more on wider screens.
+              maxCrossAxisExtent: 240,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
               childAspectRatio: 1,

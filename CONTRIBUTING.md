@@ -10,7 +10,7 @@ Thank you for considering contributing to this project!
 4. Make your changes following the code standards below.
 5. Run `flutter analyze` and `flutter test`; both must pass before review.
 6. Commit using Conventional Commits format.
-7. Push and open a Pull Request targeting `develop`.
+7. Push and open a Pull Request targeting `main`.
 
 ## Code Standards
 

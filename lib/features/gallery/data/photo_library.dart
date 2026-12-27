@@ -7,15 +7,14 @@ import 'photo.dart';
 /// Keeps copies of the photos that the person added, in a folder of the app.
 ///
 /// The folder is the only record: a photo is there or it is not. The name of a
-/// file is the moment it was added and its place among the photos added with
-/// it.
+/// file is the moment it was added, in microseconds.
 class PhotoLibrary {
   PhotoLibrary({Future<Directory> Function()? folder})
     : _folder = folder ?? _privateFolder;
 
   static const _unfinished = '.part';
   static const _removed = '.removed';
-  static final _name = RegExp(r'^(\d{16})-\d{3}(\.[a-z0-9]{1,5})?$');
+  static final _name = RegExp(r'^(\d{16})(\.[a-z0-9]{1,5})?$');
 
   final Future<Directory> Function() _folder;
 
@@ -24,7 +23,7 @@ class PhotoLibrary {
     return Directory('${base.path}${Platform.pathSeparator}photos');
   }
 
-  /// The photos, the latest first. Photos added together keep their order.
+  /// The photos, the latest first.
   Future<List<OwnPhoto>> load() async {
     final folder = await _folder();
     if (!await folder.exists()) return const [];
@@ -43,15 +42,10 @@ class PhotoLibrary {
   }
 
   /// Copies [picked] into the app. It shows up only once it is complete.
-  Future<OwnPhoto> add(
-    File picked, {
-    required DateTime at,
-    int place = 0,
-  }) async {
+  Future<OwnPhoto> add(File picked, {required DateTime at}) async {
     final folder = await (await _folder()).create(recursive: true);
     final moment = '${at.microsecondsSinceEpoch}'.padLeft(16, '0');
-    final name =
-        '$moment-${'$place'.padLeft(3, '0')}${_extension(picked.path)}';
+    final name = '$moment${_extension(picked.path)}';
     final target = '${folder.path}${Platform.pathSeparator}$name';
 
     final copy = File('$target$_unfinished');
@@ -86,10 +80,7 @@ class PhotoLibrary {
     }
   }
 
-  static int compare(OwnPhoto a, OwnPhoto b) {
-    final latest = b.addedAt.compareTo(a.addedAt);
-    return latest != 0 ? latest : a.file.path.compareTo(b.file.path);
-  }
+  static int compare(OwnPhoto a, OwnPhoto b) => b.addedAt.compareTo(a.addedAt);
 
   static OwnPhoto? _read(File file) {
     final name = _name.firstMatch(file.uri.pathSegments.last);

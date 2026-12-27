@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,13 +59,15 @@ class ViewerScreen extends StatefulWidget {
 
 class _ViewerScreenState extends State<ViewerScreen>
     with SingleTickerProviderStateMixin {
-  late final _pages = PageController(initialPage: widget.index);
+  late var _pages = PageController(initialPage: widget.index);
   late final _pull = AnimationController.unbounded(vsync: this);
   late final AppLifecycleListener _lifecycle;
   late int _index = widget.index;
+  late Photo _photo;
   Timer? _slides;
   bool _isZoomed = false;
   bool _bare = false;
+  bool _isRemoving = false;
 
   List<Photo> get _photos => widget.gallery.photos;
   bool get _playing => _slides != null;
@@ -75,7 +78,9 @@ class _ViewerScreenState extends State<ViewerScreen>
   @override
   void initState() {
     super.initState();
+    _photo = _photos[_index];
     _lifecycle = AppLifecycleListener(onHide: _stop);
+    widget.gallery.addListener(_onGalleryChanged);
     if (widget.slideshow) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _play();
@@ -86,6 +91,7 @@ class _ViewerScreenState extends State<ViewerScreen>
   @override
   void dispose() {
     _slides?.cancel();
+    widget.gallery.removeListener(_onGalleryChanged);
     _lifecycle.dispose();
     _pull.dispose();
     _pages.dispose();
@@ -165,9 +171,30 @@ class _ViewerScreenState extends State<ViewerScreen>
     }
   }
 
+  /// Photos came or went around the one on screen.
+  void _onGalleryChanged() {
+    final place = _photos.indexWhere((photo) => photo.id == _photo.id);
+    if (place != _index) {
+      _open(place >= 0 ? place : math.min(_index, _photos.length - 1));
+    }
+  }
+
+  /// Shows the photo at [index] with nothing left over from the one before.
+  void _open(int index) {
+    final before = _pages;
+    WidgetsBinding.instance.addPostFrameCallback((_) => before.dispose());
+    setState(() {
+      _pages = PageController(initialPage: index);
+      _index = index;
+      _photo = _photos[index];
+      _isZoomed = false;
+    });
+  }
+
   void _onPageChanged(int index) {
     setState(() {
       _index = index;
+      _photo = _photos[index];
       _isZoomed = false;
       // Every photo gets its full time, also after a swipe.
       if (_playing) _startTimer();
@@ -179,9 +206,8 @@ class _ViewerScreenState extends State<ViewerScreen>
     if (isZoomed) _stop();
   }
 
-  void _onPullEnd(DragEndDetails details) {
-    final speed = details.primaryVelocity ?? 0;
-    if (_pull.value.abs() > 120 || speed.abs() > 900) {
+  void _onPullEnd(double? speed) {
+    if (speed != null && (_pull.value.abs() > 120 || speed.abs() > 900)) {
       Navigator.of(context).pop();
     } else if (MediaQuery.disableAnimationsOf(context)) {
       _pull.value = 0;
@@ -197,51 +223,65 @@ class _ViewerScreenState extends State<ViewerScreen>
   }
 
   Future<void> _remove(OwnPhoto photo) async {
-    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
+    if (_isRemoving) return;
+    _isRemoving = true;
+    final gallery = widget.gallery;
+    final messenger = ScaffoldMessenger.of(context);
     final aboveBar = _hasThumbnails ? 124.0 : 60.0;
-    final File removed;
+    final hasScreenReader = MediaQuery.accessibleNavigationOf(context);
+    final int removal;
     try {
-      removed = await widget.gallery.remove(photo);
+      removal = await gallery.remove(photo);
     } on FileSystemException {
       messenger.showSnackBar(
         const SnackBar(content: Text('The photo could not be removed.')),
       );
       return;
+    } finally {
+      _isRemoving = false;
     }
-    if (mounted) setState(() => _isZoomed = false);
-    final reason = await messenger
+
+    // One message for all photos that can still be put back.
+    final count = gallery.removed;
+    final reason = await (messenger..clearSnackBars())
         .showSnackBar(
           SnackBar(
-            content: const Text('Photo removed from the app'),
+            content: Text(
+              count == 1
+                  ? 'Photo removed from the app'
+                  : '$count photos removed from the app',
+            ),
             duration: const Duration(seconds: 6),
-            persist: false,
+            persist: hasScreenReader,
             behavior: SnackBarBehavior.floating,
             // Above the bar, whose buttons stay in reach.
             margin: EdgeInsets.fromLTRB(16, 0, 16, aboveBar),
             action: SnackBarAction(
               label: 'Undo',
-              onPressed: () => unawaited(_putBack(removed, messenger)),
+              onPressed: () => unawaited(_putBack(photo, messenger)),
             ),
           ),
         )
         .closed;
     if (reason != SnackBarClosedReason.action) {
-      await widget.gallery.forget(removed);
+      await gallery.forgetRemoved(removal: removal);
     }
   }
 
   /// Also called from the gallery, when the viewer was closed in the meantime.
-  Future<void> _putBack(File removed, ScaffoldMessengerState messenger) async {
-    try {
-      final back = await widget.gallery.putBack(removed);
-      if (mounted) {
-        _pages.jumpToPage(_photos.indexWhere((photo) => photo.id == back.id));
-      }
-    } on FileSystemException {
+  Future<void> _putBack(
+    OwnPhoto photo,
+    ScaffoldMessengerState messenger,
+  ) async {
+    final failed = await widget.gallery.putBackRemoved();
+    if (failed > 0) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('The photo could not be put back.')),
+        const SnackBar(content: Text('Not every photo could be put back.')),
       );
     }
+    if (!mounted) return;
+    final place = _photos.indexWhere((other) => other.id == photo.id);
+    if (place >= 0) _open(place);
   }
 
   @override
@@ -281,34 +321,28 @@ class _ViewerScreenState extends State<ViewerScreen>
       body: Stack(
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              excludeFromSemantics: true,
-              // While zoomed in, dragging moves the photo instead.
-              onVerticalDragUpdate: _isZoomed
-                  ? null
-                  : (details) => _pull.value += details.primaryDelta!,
-              onVerticalDragEnd: _isZoomed ? null : _onPullEnd,
-              onVerticalDragCancel: _isZoomed ? null : () => _pull.value = 0,
-              child: Transform.translate(
-                offset: Offset(0, pulled),
-                child: PageView.builder(
-                  controller: _pages,
-                  physics: _isZoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  itemCount: photos.length,
-                  onPageChanged: _onPageChanged,
-                  itemBuilder: (context, i) => ZoomablePhoto(
-                    key: ValueKey(photos[i].id),
-                    photo: photos[i],
-                    label:
-                        'Photo ${i + 1} of ${photos.length}, '
-                        '${describePhoto(context, photos[i])}',
-                    onTap: _onTap,
-                    onZoomChanged: (isZoomed) {
-                      if (i == _index) _onZoomChanged(isZoomed);
-                    },
-                  ),
+            child: Transform.translate(
+              offset: Offset(0, pulled),
+              child: PageView.builder(
+                key: ObjectKey(_pages),
+                controller: _pages,
+                physics: _isZoomed
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                itemCount: photos.length,
+                onPageChanged: _onPageChanged,
+                itemBuilder: (context, i) => ZoomablePhoto(
+                  key: ValueKey(photos[i].id),
+                  photo: photos[i],
+                  label:
+                      'Photo ${i + 1} of ${photos.length}, '
+                      '${describePhoto(context, photos[i])}',
+                  onTap: _onTap,
+                  onZoomChanged: (isZoomed) {
+                    if (i == _index) _onZoomChanged(isZoomed);
+                  },
+                  onPull: (distance) => _pull.value += distance,
+                  onPullEnd: _onPullEnd,
                 ),
               ),
             ),

@@ -206,15 +206,15 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMessageHandler(
         'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
         (message) async {
-          calls.add(message!.buffer.asUint8List().contains(1));
+          // The message ends with the value: 1 is true and 2 is false.
+          calls.add(message!.getUint8(message.lengthInBytes - 1) == 1);
           return const StandardMessageCodec().encodeMessage(<Object?>[null]);
         },
       );
       await start(tester);
-      expect(calls, isNotEmpty);
-      final started = calls.length;
+      expect(calls, [true]);
       await tapPhoto(tester);
-      expect(calls.length, greaterThan(started));
+      expect(calls, [true, false]);
     });
   });
 
@@ -241,6 +241,77 @@ void main() {
       await app.files();
       expect(position('2 of 8'), findsOneWidget);
       expect(app.stored, before);
+    });
+
+    testWidgets('undo brings back all that were removed in a row', (
+      tester,
+    ) async {
+      final app = await App.open(tester, own: 4);
+      final before = app.stored;
+      await app.openPhoto(2);
+      final remove = find.byTooltip('Remove from the app');
+      // Two taps on the first one take out only that one.
+      await tester.tap(remove);
+      await tester.tap(remove);
+      await app.files();
+      expect(position('2 of 8'), findsOneWidget);
+
+      await tester.tap(remove);
+      await app.files();
+      expect(position('2 of 7'), findsOneWidget);
+      expect(
+        find.text('2 photos removed from the app').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Undo').hitTestable());
+      await app.files();
+      expect(app.stored, before);
+      expect(position('3 of 9'), findsOneWidget);
+    });
+
+    testWidgets('a double tap removes one photo and reports nothing else', (
+      tester,
+    ) async {
+      final app = await App.open(tester, own: 2);
+      await app.openPhoto(1);
+      final remove = find.byTooltip('Remove from the app');
+      await tester.tap(remove);
+      await tester.tap(remove);
+      await app.files();
+      expect(position('1 of 6'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('leaves nothing behind of the photo that was zoomed', (
+      tester,
+    ) async {
+      final app = await App.open(tester, own: 3);
+      await app.openPhoto(2);
+      await tester.tap(find.byTooltip('Remove from the app'));
+      await app.files();
+      await doubleTap(tester);
+      await tester.tap(find.text('Undo').hitTestable());
+      await app.files();
+      expect(position('2 of 8'), findsOneWidget);
+      // The photo that is back is not zoomed in, so it can be swiped.
+      await tester.drag(pages, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(position('3 of 8'), findsOneWidget);
+    });
+
+    testWidgets('a screen reader user has all the time for undo', (
+      tester,
+    ) async {
+      final app = await App.open(tester, own: 1, screenReader: true);
+      await app.openPhoto(1);
+      await tester.tap(find.byTooltip('Remove from the app'));
+      await app.files();
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
     });
 
     testWidgets('without undo the copy is deleted', (tester) async {
@@ -283,6 +354,77 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('two fingers zoom and never close the viewer', (tester) async {
+    final app = await App.open(tester);
+    await app.openPhoto(1);
+    final centre = tester.getCenter(pages);
+    // The thumb rests while the other finger moves up.
+    final thumb = await tester.startGesture(centre + const Offset(-20, 60));
+    final finger = await tester.startGesture(centre + const Offset(20, -20));
+    for (var i = 0; i < 12; i++) {
+      await finger.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(barsShown(tester), isTrue);
+    await finger.up();
+    await thumb.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    // It is zoomed in now, so a swipe stays on the photo.
+    await tester.drag(pages, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(position('1 of 5'), findsOneWidget);
+  });
+
+  testWidgets('a second finger takes back a pull', (tester) async {
+    final app = await App.open(tester);
+    await app.openPhoto(1);
+    final centre = tester.getCenter(pages);
+    final first = await tester.startGesture(centre);
+    for (var i = 0; i < 20; i++) {
+      await first.moveBy(const Offset(0, 10));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(barsShown(tester), isFalse);
+    final second = await tester.startGesture(centre + const Offset(80, 0));
+    await second.moveBy(const Offset(2, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await second.up();
+    await first.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    expect(barsShown(tester), isTrue);
+  });
+
+  testWidgets('the photo on screen stays while others are added', (
+    tester,
+  ) async {
+    final app = await App.open(tester, own: 1);
+    await app.openPhoto(3);
+    expect(find.text('Man in a green hoodie'), findsOneWidget);
+    await doubleTap(tester);
+
+    app.picker.chosen = [samplePicture(4), samplePicture(5)];
+    final adding = app.gallery.add();
+    await app.files();
+    await adding;
+    expect(position('5 of 8'), findsOneWidget);
+    expect(find.text('Man in a green hoodie'), findsOneWidget);
+    await tester.drag(pages, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(position('6 of 8'), findsOneWidget);
+  });
+
+  testWidgets('no photo is decoded at its full size', (tester) async {
+    final app = await App.open(tester, own: 1);
+    await app.openPhoto(1);
+    for (final image in tester.widgetList<Image>(
+      find.byType(Image, skipOffstage: false),
+    )) {
+      expect(image.image, isA<ResizeImage>());
+    }
   });
 
   testWidgets('the current thumbnail is scrolled into view', (tester) async {

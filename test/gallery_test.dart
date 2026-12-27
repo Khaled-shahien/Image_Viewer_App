@@ -100,7 +100,10 @@ void main() {
     await tester.tap(find.text('Add photos'));
     await app.files();
 
-    expect(find.text('The photo picker could not be opened.'), findsOneWidget);
+    expect(
+      find.text('The photos could not be added. Please try again.'),
+      findsOneWidget,
+    );
     expect(find.text('Add photos'), findsOneWidget);
   });
 
@@ -110,6 +113,50 @@ void main() {
     final app = await App.open(tester, lost: [samplePicture(4)]);
     expect(find.text('Your photos'), findsOneWidget);
     expect(app.stored, hasLength(1));
+  });
+
+  testWidgets('nor when they are ready only after the start', (tester) async {
+    final app = await App.open(tester);
+    app.picker.lostPhotos = [samplePicture(4)];
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await app.files();
+    expect(app.stored, hasLength(1));
+
+    // Or when the picker is opened again first.
+    app.picker
+      ..lostPhotos = [samplePicture(2)]
+      ..chosen = [samplePicture(3)];
+    await tester.tap(find.text('Add photos'));
+    await app.files();
+    expect(app.stored, hasLength(3));
+  });
+
+  testWidgets('the temporary copies of the picker are cleared away', (
+    tester,
+  ) async {
+    final app = await App.open(tester);
+    final copy = File('${app.folder.parent.path}/chosen.jpg')
+      ..writeAsBytesSync(samplePicture().readAsBytesSync());
+    app.picker
+      ..handsOverCopies = true
+      ..chosen = [copy, File('nothing.jpg')];
+    await tester.tap(find.text('Add photos'));
+    await app.files();
+    expect(app.stored, hasLength(1));
+    expect(copy.existsSync(), isFalse);
+  });
+
+  testWidgets('photos of one choice keep their order', (tester) async {
+    final app = await App.open(tester);
+    app.picker.chosen = [for (var i = 1; i <= 5; i++) samplePicture(i)];
+    await tester.tap(find.text('Add photos'));
+    await app.files();
+    expect(
+      [for (final photo in app.gallery.own) photo.file.lengthSync()],
+      [for (var i = 1; i <= 5; i++) samplePicture(i).lengthSync()],
+    );
   });
 
   testWidgets('photos that cannot be opened are not called gone', (

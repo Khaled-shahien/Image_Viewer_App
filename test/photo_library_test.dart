@@ -1,8 +1,6 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_viewer_app/features/gallery/data/photo.dart';
 import 'package:image_viewer_app/features/gallery/data/photo_library.dart';
 
 import 'helpers/open_gallery.dart';
@@ -36,20 +34,13 @@ void main() {
     expect(again.single.addedAt, photo.addedAt);
   });
 
-  test('shows the latest first, and photos of one choice in order', () async {
+  test('shows the latest first', () async {
     final old = await library.add(samplePicture(), at: DateTime(2026));
-    final now = DateTime(2026, 5);
-    final added = <OwnPhoto>[
-      for (var i = 0; i < 12; i++)
-        await library.add(samplePicture(2), at: now, place: i),
-    ];
+    final middle = await library.add(samplePicture(2), at: DateTime(2026, 2));
+    final now = await library.add(samplePicture(3), at: DateTime(2026, 5));
 
-    // Whatever order the folder gives them in.
-    final photos = [...await library.load()]
-      ..shuffle(Random(3))
-      ..sort(PhotoLibrary.compare);
-    final ids = [for (final photo in photos) photo.id];
-    expect(ids, [for (final photo in added) photo.id, old.id]);
+    final ids = [for (final photo in await library.load()) photo.id];
+    expect(ids, [now.id, middle.id, old.id]);
   });
 
   test('a photo that is gone is not half added', () async {
@@ -61,7 +52,7 @@ void main() {
 
     // Copied, but the name is taken by something else.
     final at = DateTime(2026);
-    final name = '${at.microsecondsSinceEpoch}-000.jpg';
+    final name = '${at.microsecondsSinceEpoch}.jpg';
     Directory(inFolder(name).path).createSync();
     await expectLater(
       library.add(samplePicture(), at: at),
@@ -74,7 +65,7 @@ void main() {
     final photo = await library.add(samplePicture(), at: DateTime(2026));
     final removed = await library.add(samplePicture(), at: DateTime(2026, 2));
     await library.remove(removed);
-    inFolder('1767218400000000-004.jpg.part').writeAsStringSync('half');
+    inFolder('1767218400000000.jpg.part').writeAsStringSync('half');
 
     expect([for (final p in await library.load()) p.id], [photo.id]);
     expect(folder.listSync(), hasLength(1));

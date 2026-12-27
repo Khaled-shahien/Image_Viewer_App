@@ -13,6 +13,8 @@ class ZoomablePhoto extends StatefulWidget {
     required this.label,
     required this.onZoomChanged,
     required this.onTap,
+    required this.onPull,
+    required this.onPullEnd,
   });
 
   final Photo photo;
@@ -21,6 +23,12 @@ class ZoomablePhoto extends StatefulWidget {
 
   /// Called when the photo becomes zoomed in or goes back to its full size.
   final ValueChanged<bool> onZoomChanged;
+
+  /// Called with the distance while one finger moves a photo that is not
+  /// zoomed in, and with the speed of the finger when it lets go. The speed is
+  /// `null` when a second finger comes down instead.
+  final ValueChanged<double> onPull;
+  final ValueChanged<double?> onPullEnd;
 
   @override
   State<ZoomablePhoto> createState() => _ZoomablePhotoState();
@@ -35,6 +43,7 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   Animation<Matrix4>? _path;
   Offset _tapPosition = Offset.zero;
   bool _isZoomed = false;
+  bool _isPulling = false;
 
   @override
   void initState() {
@@ -83,6 +92,20 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
     _zoom.forward(from: 0);
   }
 
+  void _onMove(ScaleUpdateDetails details) {
+    if (details.pointerCount != 1 || (_isZoomed && !_isPulling)) return;
+    _isPulling = true;
+    widget.onPull(details.focalPointDelta.dy);
+  }
+
+  void _onMoveEnd(ScaleEndDetails details) {
+    if (!_isPulling) return;
+    _isPulling = false;
+    widget.onPullEnd(
+      details.pointerCount == 0 ? details.velocity.pixelsPerSecond.dy : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Sharp when zoomed in, without decoding all of a 50 megapixel photo.
@@ -106,6 +129,8 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
           maxScale: 6,
           // A pinch takes over from the double tap.
           onInteractionStart: (_) => _zoom.stop(),
+          onInteractionUpdate: _onMove,
+          onInteractionEnd: _onMoveEnd,
           child: SizedBox.expand(
             child: Hero(
               tag: widget.photo.id,

@@ -19,22 +19,26 @@ class GalleryScreen extends StatefulWidget {
 
 class _GalleryScreenState extends State<GalleryScreen> {
   late final Gallery _gallery = widget.gallery ?? Gallery();
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    // Copies of many photos can take longer than the start of the app.
+    _lifecycle = AppLifecycleListener(onResume: _addLost);
+    unawaited(_gallery.load());
+    _addLost();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     if (widget.gallery == null) _gallery.dispose();
     super.dispose();
   }
 
-  Future<void> _open() async {
-    await _gallery.load();
-    if (Gallery.canAdd) await _report(_gallery.addLost());
+  void _addLost() {
+    if (Gallery.canAdd) unawaited(_report(_gallery.addLost()));
   }
 
   /// Waits for photos to be added and says so when some could not be.
@@ -45,7 +49,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       if (failed == 1) message = 'One photo could not be added.';
       if (failed > 1) message = '$failed photos could not be added.';
     } on Exception {
-      message = 'The photo picker could not be opened.';
+      message = 'The photos could not be added. Please try again.';
     }
     if (message == null || !mounted) return;
     ScaffoldMessenger.of(

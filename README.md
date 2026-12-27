@@ -58,8 +58,8 @@ lib/
 
 The folder of the app is the only record of the photos: a photo is there or it is not.
 A copy gets its final name when it is complete, and a removed photo is renamed first and
-deleted when the chance to undo it is over. What an interruption leaves behind is cleared
-at the next start. Photos are decoded to the size that the screen needs, so a photo of 50
+deleted when the chance to undo it is over. What an interruption leaves behind in the
+folder is cleared at the next start. Photos are decoded to the size that the screen needs, so a photo of 50
 megapixels does not fill the memory.
 
 ## Getting started
@@ -82,8 +82,9 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-64 tests cover the photo files, the picker, the viewer, the slideshow, removing with undo,
-and every page on four screen sizes in both themes with contrast, labels and target sizes.
+75 tests cover the photo files, the picker, the viewer, the slideshow, removing with undo,
+and every page on five screens from a small phone with double text to a tablet, light and
+dark, with contrast, labels and target sizes.
 
 ## Project status
 

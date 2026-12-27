@@ -16,6 +16,9 @@ class FakePicker implements PhotoPicker {
   List<File> lostPhotos = [];
   Object? failure;
 
+  @override
+  bool handsOverCopies = false;
+
   /// Set to keep the picker open.
   Completer<void>? closing;
 
@@ -27,7 +30,11 @@ class FakePicker implements PhotoPicker {
   }
 
   @override
-  Future<List<File>> lost() async => lostPhotos;
+  Future<List<File>> lost() async {
+    final waiting = lostPhotos;
+    lostPhotos = [];
+    return waiting;
+  }
 }
 
 /// A library in a folder that disappears after the test.

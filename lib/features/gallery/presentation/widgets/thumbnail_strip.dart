@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../../data/photo.dart';
+import 'photo_image.dart';
 
 /// Thumbnails under the viewer; keeps the current one in view.
 class ThumbnailStrip extends StatefulWidget {
   const ThumbnailStrip({
     super.key,
-    required this.imagePaths,
+    required this.photos,
     required this.index,
     required this.onSelected,
   });
 
-  final List<String> imagePaths;
+  final List<Photo> photos;
   final int index;
   final ValueChanged<int> onSelected;
 
@@ -18,8 +23,8 @@ class ThumbnailStrip extends StatefulWidget {
 }
 
 class _ThumbnailStripState extends State<ThumbnailStrip> {
-  static const double _width = 72;
-  static const double _gap = 10;
+  static const double _width = 56;
+  static const double _gap = 6;
 
   final _scroll = ScrollController();
 
@@ -32,7 +37,11 @@ class _ThumbnailStripState extends State<ThumbnailStrip> {
   @override
   void didUpdateWidget(covariant ThumbnailStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index) _showCurrent();
+    if (oldWidget.index != widget.index ||
+        oldWidget.photos.length != widget.photos.length) {
+      // After the layout, which knows how long the strip has become.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showCurrent());
+    }
   }
 
   @override
@@ -51,72 +60,58 @@ class _ThumbnailStripState extends State<ThumbnailStrip> {
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(target);
     } else {
-      _scroll.animateTo(
-        target,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
+      unawaited(
+        _scroll.animateTo(
+          target,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        ),
       );
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 84,
-      child: ListView.separated(
-        controller: _scroll,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        scrollDirection: Axis.horizontal,
-        itemCount: widget.imagePaths.length,
-        separatorBuilder: (_, _) => const SizedBox(width: _gap),
-        itemBuilder: (context, i) {
-          final selected = i == widget.index;
-          return Semantics(
-            button: true,
-            selected: selected,
-            label: 'Show image ${i + 1}',
-            excludeSemantics: true,
-            onTap: () => widget.onSelected(i),
-            child: GestureDetector(
-              onTap: () => widget.onSelected(i),
-              child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-                width: _width,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    width: selected ? 3 : 1,
-                    color: selected
-                        ? colorScheme.primary
-                        : colorScheme.outlineVariant,
-                  ),
-                ),
-                child: Image.asset(
-                  widget.imagePaths[i],
-                  fit: BoxFit.cover,
-                  cacheWidth:
-                      (_width * 2 * MediaQuery.devicePixelRatioOf(context))
-                          .round(),
-                  errorBuilder: (_, _, _) => ColoredBox(
-                    color: colorScheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.image_not_supported_rounded,
-                      color: colorScheme.outline,
-                    ),
-                  ),
-                ),
-              ),
+  Widget build(BuildContext context) => SizedBox(
+    height: 64,
+    child: ListView.separated(
+      controller: _scroll,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      scrollDirection: Axis.horizontal,
+      itemCount: widget.photos.length,
+      separatorBuilder: (_, _) => const SizedBox(width: _gap),
+      itemBuilder: (context, i) {
+        final selected = i == widget.index;
+        return Semantics(
+          button: true,
+          selected: selected,
+          label: 'Show photo ${i + 1}',
+          child: AnimatedContainer(
+            key: ValueKey(widget.photos[i].id),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            width: _width,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: selected
+                  ? Border.all(width: 3, color: Colors.white)
+                  : null,
             ),
-          );
-        },
-      ),
-    );
-  }
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PhotoThumbnail(widget.photos[i]),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(onTap: () => widget.onSelected(i)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }

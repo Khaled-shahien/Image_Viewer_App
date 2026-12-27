@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'core/theme/app_theme.dart';
+import 'features/gallery/presentation/gallery.dart';
 import 'features/gallery/presentation/screens/gallery_screen.dart';
 
 void main() {
@@ -7,7 +9,10 @@ void main() {
 }
 
 class ImageViewerApp extends StatelessWidget {
-  const ImageViewerApp({super.key});
+  const ImageViewerApp({super.key, this.gallery});
+
+  /// Replaced in tests.
+  final Gallery? gallery;
 
   @override
   Widget build(BuildContext context) {
@@ -16,8 +21,7 @@ class ImageViewerApp extends StatelessWidget {
       title: 'Image Viewer',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: const GalleryScreen(),
+      home: GalleryScreen(gallery: gallery),
     );
   }
 }
